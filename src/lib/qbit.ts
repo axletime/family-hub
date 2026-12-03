@@ -10,7 +10,12 @@ export function qbitConfigured(): boolean {
   return Boolean(getConfig().qbit.url);
 }
 
-/** Login is stored as "username:password" (blank when qBittorrent bypasses auth for the LAN). */
+/** An API key (qBittorrent 5.2+) looks like "qbt_" + 28 alphanumerics and is sent as a Bearer token. */
+export function isApiKey(value: string): boolean {
+  return /^qbt_[A-Za-z0-9]{8,}$/.test(value.trim());
+}
+
+/** Login is stored as "username:password" or an API key (blank when qBittorrent bypasses auth for the LAN). */
 function splitLogin(login: string): { username: string; password: string } | null {
   if (!login) return null;
   const i = login.indexOf(':');
@@ -57,6 +62,18 @@ async function api<T>(path: string, opts: { url?: string; login?: string; timeou
   if (!url) throw new ServiceError(NAME, 'not configured');
   const key = `${url}|${loginValue}`;
   const cached = !opts.fresh && g.__fhQbitSid?.key === key ? g.__fhQbitSid.sid : null;
+
+  if (isApiKey(loginValue)) {
+    const res = await request(url, path, { headers: { Authorization: `Bearer ${loginValue.trim()}` } }, opts.timeoutMs);
+    if (res.status === 401 || res.status === 403) throw new ServiceError(NAME, 'API key not accepted (needs qBittorrent 5.2+; check the key in Tools › Options › Web UI)', res.status);
+    if (!res.ok) throw new ServiceError(NAME, `HTTP ${res.status} ${res.statusText}`, res.status);
+    const text = await res.text();
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      return text as T;
+    }
+  }
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const sid = attempt === 0 && cached !== null ? cached : await login(url, loginValue, opts.timeoutMs);
