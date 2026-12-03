@@ -19,30 +19,6 @@ function greeting() {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-function StatusTiles({ services }: { services: ServiceStatus[] | undefined }) {
-  if (!services) return <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="card h-[84px] animate-pulse" />)}</div>;
-  return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      {services.map((s) => (
-        <a key={s.id} href={s.link} target="_blank" rel="noreferrer" className="card group flex items-center gap-3 p-3 transition hover:border-accent-400 sm:p-4" title={s.message ?? (s.online ? 'Online' : 'Offline')}>
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${SERVICE_COLOUR[s.id]}22`, color: SERVICE_COLOUR[s.id] }}>
-            <Icon name={SERVICE_ICON[s.id]} className="h-6 w-6" />
-          </span>
-          <div className="min-w-0">
-            <div className="truncate font-semibold">{s.name}</div>
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className={`h-2 w-2 rounded-full ${s.online ? 'bg-emerald-500' : s.configured ? 'bg-red-500' : 'bg-slate-400'}`} />
-              <span className={s.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}>
-                {s.online ? `Online${s.version ? ` · v${s.version}` : ''}` : s.configured ? 'Offline' : 'Not configured'}
-              </span>
-            </div>
-          </div>
-        </a>
-      ))}
-    </div>
-  );
-}
-
 function HaPanel() {
   const { data, error, loading, setData, reload } = useApi<{ entities: HaEntity[]; error?: string; canControlHeating?: boolean }>('/api/ha', 15000);
   const [busy, setBusy] = useState<string | null>(null);
@@ -199,7 +175,6 @@ export default function Dashboard() {
         {can('request') && <a href="/request" className="btn-primary w-full sm:w-auto"><Icon name="search" className="h-4 w-4" /> Request something</a>}
       </div>
 
-      {tiles && <StatusTiles services={status.data?.services} />}
       {m && m.errors.length > 0 && <ErrorNote>Some services could not be reached: {m.errors.join(' · ')}</ErrorNote>}
 
       {!left && !right && (
@@ -258,10 +233,20 @@ export default function Dashboard() {
               <section className="card p-4">
                 <h2 className="card-title mb-3"><span className="flex items-center gap-2"><Icon name="link" className="h-4 w-4" /> Quick links</span></h2>
                 <div className="grid grid-cols-2 gap-2">
-                  {(status.data?.services ?? []).map((s) => (
-                    <a key={s.id} href={s.link} target="_blank" rel="noreferrer" className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 p-3 text-sm font-medium hover:border-accent-400 dark:border-white/10">
-                      <Icon name={SERVICE_ICON[s.id]} className="h-4 w-4" />
-                      {s.name}
+                  {!status.data ? Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-[58px] animate-pulse rounded-xl border border-slate-200 dark:border-white/10" />) : status.data.services.map((s) => (
+                    <a key={s.id} href={s.link} target="_blank" rel="noreferrer" title={s.message ?? (s.online ? `Online${s.version ? ` · v${s.version}` : ''}` : 'Offline')} className="flex min-h-[44px] min-w-0 items-center gap-2.5 rounded-xl border border-slate-200 p-2.5 hover:border-accent-400 dark:border-white/10">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: `${SERVICE_COLOUR[s.id]}22`, color: SERVICE_COLOUR[s.id] }}>
+                        <Icon name={SERVICE_ICON[s.id]} className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{s.name}</span>
+                        <span className="flex items-center gap-1.5 text-xs">
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${s.online ? 'bg-emerald-500' : s.configured ? 'bg-red-500' : 'bg-slate-400'}`} />
+                          <span className={s.online ? 'text-emerald-600 dark:text-emerald-400' : s.configured ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}>
+                            {s.online ? 'Online' : s.configured ? 'Offline' : 'Not set up'}
+                          </span>
+                        </span>
+                      </span>
                     </a>
                   ))}
                 </div>
