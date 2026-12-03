@@ -1,6 +1,6 @@
 /** The services and settings that can be managed on Admin › Settings › Connections. */
 
-export type ConnectionId = 'sonarr' | 'radarr' | 'lidarr' | 'plex' | 'homeassistant' | 'tmdb' | 'ntfy' | 'go2rtc' | 'webhook' | 'public';
+export type ConnectionId = 'sonarr' | 'radarr' | 'lidarr' | 'plex' | 'homeassistant' | 'tmdb' | 'ntfy' | 'go2rtc' | 'qbittorrent' | 'webhook' | 'public';
 
 export interface ConnectionDef {
   id: ConnectionId;
@@ -25,6 +25,7 @@ export const CONNECTIONS: ConnectionDef[] = [
   { id: 'tmdb', name: 'TMDB', secretVar: 'TMDB_API_KEY', secretLabel: 'API key (v3) or read access token', help: 'Free key from themoviedb.org › Settings › API. Enables personalised recommendations.', testable: true },
   { id: 'ntfy', name: 'ntfy (push notifications)', urlVar: 'NTFY_URL', urlLabel: 'Server', defaultUrl: 'https://ntfy.sh', secretVar: 'NTFY_TOKEN', secretLabel: 'Access token (optional)', help: 'Only needed for a protected self-hosted server. Test sends a message to a throwaway topic.', testable: true },
   { id: 'go2rtc', name: 'go2rtc (cameras)', urlVar: 'GO2RTC_URL', urlLabel: 'go2rtc address', defaultUrl: 'http://192.168.1.201:1984', help: 'The go2rtc container that turns the NVR\'s RTSP streams into browser video. Keep it on your home network only — never port-forward it.', testable: true },
+  { id: 'qbittorrent', name: 'qBittorrent (download queue)', urlVar: 'QBIT_URL', urlLabel: 'WebUI address', secretVar: 'QBIT_LOGIN', secretLabel: 'Login as username:password (blank if the WebUI skips login for your LAN)', help: 'Optional. When set, the dashboard queue shows exactly what qBittorrent is downloading (incl. stalled torrents), with names from Sonarr/Radarr/Lidarr. Leave the address blank to use the *arr queues instead. Example: http://192.168.1.200:8080', testable: true },
   { id: 'webhook', name: 'Webhook shared secret', secretVar: 'WEBHOOK_SECRET', secretLabel: 'Shared secret', help: 'Optional. Add ?secret=… to the Sonarr/Radarr/Lidarr webhook address (see the README).', testable: false },
   { id: 'public', name: 'Public URL', urlVar: 'PUBLIC_URL', urlLabel: 'Family Hub address', defaultUrl: 'http://192.168.1.201:3000', help: 'Used for links in notifications. The address family members use to open the hub.', testable: true },
 ];

@@ -401,6 +401,20 @@ Your No-IP address currently forwards plain HTTP (router port 80 → 192.168.1.2
 
 The Docker image now starts with `node fh-server.cjs` (a small wrapper that records the real connection IP). Watchtower picks this up automatically, so you don't need to change your `docker run` command.
 
+## 8. Download queue and qBittorrent (optional)
+
+Without qBittorrent, the dashboard queue comes from Sonarr, Radarr and Lidarr. Each download is shown once (a season pack is one item, not one per episode). Their queues also list finished downloads waiting to import, so the count can still be higher than qBittorrent's.
+
+To make the queue match qBittorrent exactly, including stalled torrents and speeds:
+
+1. In qBittorrent, open **Tools › Options › Web UI** and make sure the Web UI is on. Note its port (often `8080`).
+2. In Family Hub, go to **Admin › Settings › Connections › qBittorrent**:
+   - **WebUI address:** for example `http://192.168.1.200:8080`, using the server and port qBittorrent runs on.
+   - **Login:** `username:password`. Leave it blank if you ticked "Bypass authentication for clients in whitelisted IP subnets" for your LAN.
+3. Press **Test**, then **Save**.
+
+Torrents that have finished and are only seeding are left out. Names come from Sonarr/Radarr/Lidarr when the torrent matches one of their downloads. Items they can't import ("Import problem") still show, so nothing is hidden. If qBittorrent can't be reached, the dashboard falls back to the *arr queues and shows a note.
+
 ## Running it somewhere else
 
 Nothing is tied to `192.168.1.201`. On any machine with Docker (another Unraid box, a Pi 4/5, a Linux PC or a NAS):
@@ -426,6 +440,7 @@ DEMO_MODE=true DATA_DIR=./data ADMIN_PIN=1234 npm run dev
 ## Configuration reference
 
 New: `GO2RTC_URL` (go2rtc address, also settable in Connections) and `TRUST_PROXY` (comma-separated IPs of a reverse proxy whose forwarded headers to trust).
+Also: `QBIT_URL` and `QBIT_LOGIN` (`username:password`) for the qBittorrent queue, also settable in Connections.
 
 All settings can be environment variables; see `.env.example` for the full annotated list. **The minimum `.env` is just `ADMIN_PIN`** (plus `TZ`, and optionally `APP_SECRET`). The addresses, keys and tokens marked ★ can be set in **Admin › Settings › Connections** instead. Other options marked ☆ are in **Admin › Settings**. Values saved there are stored in the database and take priority over the environment, which remains the fallback.
 

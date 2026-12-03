@@ -1,6 +1,7 @@
 import 'server-only';
 import crypto from 'node:crypto';
 import { envValue, getConfig } from './config';
+import { testQbit } from './qbit';
 import { CONNECTIONS, type ConnectionDef, type ConnectionId } from './connectionFields';
 import { saveConnectionValues, savedConnectionVars, unreadableConnectionVars } from './db';
 import { fetchJson } from './http';
@@ -49,6 +50,7 @@ function effective(def: ConnectionDef, kind: 'url' | 'secret'): string {
     tmdb: { secret: cfg.tmdb.apiKey },
     ntfy: { url: cfg.ntfy.url, secret: cfg.ntfy.token },
     go2rtc: { url: cfg.go2rtc.url },
+    qbittorrent: { url: cfg.qbit.url, secret: cfg.qbit.login },
     webhook: { secret: cfg.webhookSecret },
     public: { url: cfg.publicUrl },
   };
@@ -100,9 +102,9 @@ export function normaliseUrl(raw: string, label: string): string {
   return v.slice(0, 300);
 }
 
-function normaliseSecret(raw: string, label: string): string {
+function normaliseSecret(raw: string, label: string, allowSpaces = false): string {
   const v = raw.trim();
-  if (/\s/.test(v)) throw new HttpError(400, `${label} cannot contain spaces.`);
+  if (!allowSpaces && /\s/.test(v)) throw new HttpError(400, `${label} cannot contain spaces.`);
   if (v.length > 2000) throw new HttpError(400, `${label} is too long.`);
   return v;
 }
@@ -125,7 +127,7 @@ export function saveConnections(patch: SavePatch): string[] {
       out[def.urlVar] = url && url !== (envValue(def.urlVar).replace(/\/+$/, '') || def.defaultUrl) ? url : null;
     }
     if (def.secretVar && typeof vals[def.secretVar] === 'string') {
-      const secret = normaliseSecret(vals[def.secretVar] as string, `${def.name} ${def.secretLabel ?? 'secret'}`);
+      const secret = normaliseSecret(vals[def.secretVar] as string, `${def.name} ${def.secretLabel ?? 'secret'}`, def.id === 'qbittorrent');
       if (secret) out[def.secretVar] = secret; // blank = keep existing
     }
   }
@@ -278,6 +280,10 @@ export async function testConnection(id: string, input: { url?: unknown; secret?
         }
         const n = Object.keys(streams).length;
         return { ok: true, version, message: `Connected to go2rtc${version ? ` ${version}` : ''}; ${n} stream${n === 1 ? '' : 's'} registered.` };
+      }
+      case 'qbittorrent': {
+        const { version, count } = await testQbit(url, secret, timeoutMs);
+        return { ok: true, version, message: `Connected to qBittorrent ${version}; ${count} torrent${count === 1 ? '' : 's'}.` };
       }
       case 'public': {
         const h = await fetchJson<{ ok?: boolean }>('Family Hub', `${url}/api/health`, { timeoutMs });

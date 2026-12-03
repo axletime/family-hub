@@ -16,13 +16,15 @@ export interface ServiceStatus {
 
 export interface QueueItem {
   id: string;
-  service: 'sonarr' | 'radarr' | 'lidarr';
+  service: 'sonarr' | 'radarr' | 'lidarr' | 'qbittorrent';
   title: string;
   subtitle?: string;
   progress: number; // 0-100
   status: string;
   timeLeft?: string;
   sizeBytes?: number;
+  /** Bytes per second (qBittorrent only). */
+  dlSpeed?: number;
 }
 
 export interface RecentItem {
@@ -46,6 +48,8 @@ export interface CalendarItem {
 
 export interface MediaOverview {
   queue: QueueItem[];
+  /** Where the queue came from. */
+  queueSource?: 'qbittorrent' | 'arr';
   recent: RecentItem[];
   upcomingTv: CalendarItem[];
   upcomingMovies: CalendarItem[];

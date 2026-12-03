@@ -3,10 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { QueueItem } from '@/lib/types';
 import { Empty, Icon, Spinner } from '@/components/ui';
 import { formatBytes } from '@/components/format';
+import { summarise } from '@/lib/queue';
 
 const PREVIEW = 5;
 
-const SERVICE_ICON: Record<QueueItem['service'], string> = { sonarr: 'tv', radarr: 'film', lidarr: 'music' };
+const SERVICE_ICON: Record<QueueItem['service'], string> = { sonarr: 'tv', radarr: 'film', lidarr: 'music', qbittorrent: 'download' };
 
 const STATUS_LABEL: Record<string, string> = {
   downloading: 'Downloading',
@@ -20,8 +21,14 @@ const STATUS_LABEL: Record<string, string> = {
   failed: 'Failed',
   failedpending: 'Failed',
   warning: 'Warning',
-  stalled: 'Stalled',
+  stalled: 'Stalled (no seeds)',
+  metadata: 'Fetching metadata',
+  checking: 'Checking',
+  error: 'Error',
+  importblocked: 'Import problem',
 };
+
+const speed = (b?: number) => (b ? `${formatBytes(b)}/s` : '');
 
 function statusLabel(s: string) {
   return STATUS_LABEL[s.toLowerCase()] ?? s.charAt(0).toUpperCase() + s.slice(1);
@@ -29,8 +36,9 @@ function statusLabel(s: string) {
 
 function QueueRow({ q, showIcon }: { q: QueueItem; showIcon?: boolean }) {
   const label = statusLabel(q.status);
-  const problem = /fail|warn|stall/i.test(q.status);
-  const details = [`${q.progress.toFixed(0)}%`, q.timeLeft && `${q.timeLeft} left`, q.sizeBytes && formatBytes(q.sizeBytes)].filter(Boolean).join(' · ');
+  const problem = /fail|error|blocked/i.test(q.status);
+  const stalled = /stall|warn/i.test(q.status);
+  const details = [`${q.progress.toFixed(0)}%`, speed(q.dlSpeed), q.timeLeft && `${q.timeLeft} left`, q.sizeBytes && formatBytes(q.sizeBytes)].filter(Boolean).join(' · ');
   return (
     <li>
       <div className="flex items-start gap-2 text-sm">
@@ -41,19 +49,24 @@ function QueueRow({ q, showIcon }: { q: QueueItem; showIcon?: boolean }) {
             {q.subtitle && <span className="text-slate-500 dark:text-slate-400"> · {q.subtitle}</span>}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500 dark:text-slate-400">
-            <span className={problem ? 'font-medium text-red-600 dark:text-red-400' : ''}>{label}</span>
+            <span className={problem ? 'font-medium text-red-600 dark:text-red-400' : stalled ? 'font-medium text-amber-600 dark:text-amber-400' : ''}>{label}</span>
             <span>{details}</span>
           </div>
         </div>
       </div>
       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
-        <div className={`h-full rounded-full transition-all ${problem ? 'bg-red-500' : 'bg-accent-500'}`} style={{ width: `${Math.min(100, Math.max(0, q.progress))}%` }} />
+        <div className={`h-full rounded-full transition-all ${problem ? 'bg-red-500' : stalled ? 'bg-amber-500' : 'bg-accent-500'}`} style={{ width: `${Math.min(100, Math.max(0, q.progress))}%` }} />
       </div>
     </li>
   );
 }
 
-function QueueDialog({ queue, onClose }: { queue: QueueItem[]; onClose: () => void }) {
+function summaryText(queue: QueueItem[]) {
+  const s = summarise(queue);
+  return [`${s.downloading} downloading`, s.stalled && `${s.stalled} stalled`, s.attention && `${s.attention} need attention`, s.speed && speed(s.speed)].filter(Boolean).join(' · ');
+}
+
+function QueueDialog({ queue, onClose, source }: { queue: QueueItem[]; onClose: () => void; source?: string }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -97,7 +110,7 @@ function QueueDialog({ queue, onClose }: { queue: QueueItem[]; onClose: () => vo
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-white/10" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
           <div>
             <h2 id="queue-dialog-title" className="flex items-center gap-2 text-lg font-semibold"><Icon name="download" className="h-5 w-5 text-accent-600 dark:text-accent-400" /> Download queue</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{queue.length} {queue.length === 1 ? 'item' : 'items'} · updates automatically</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{summaryText(queue)} · {source === 'qbittorrent' ? 'from qBittorrent' : 'from Sonarr/Radarr/Lidarr'} · updates automatically</p>
           </div>
           <button ref={closeRef} type="button" onClick={onClose} className="btn-ghost h-11 w-11 shrink-0 justify-center p-0" aria-label="Close download queue">
             <Icon name="x" className="h-5 w-5" />
@@ -114,7 +127,7 @@ function QueueDialog({ queue, onClose }: { queue: QueueItem[]; onClose: () => vo
 }
 
 /** Dashboard card: top 5 of the queue, with a pop-up for the whole list. Data refreshes come from the parent. */
-export function DownloadQueue({ queue }: { queue: QueueItem[] | undefined }) {
+export function DownloadQueue({ queue, source }: { queue: QueueItem[] | undefined; source?: string }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const total = queue?.length ?? 0;
@@ -124,6 +137,7 @@ export function DownloadQueue({ queue }: { queue: QueueItem[] | undefined }) {
         <span className="flex items-center gap-2"><Icon name="download" className="h-4 w-4" /> Downloading now</span>
         {queue && <span className="normal-case">{total} in queue</span>}
       </h2>
+      {queue && total > 0 && <p className="-mt-2 mb-3 text-xs text-slate-500 dark:text-slate-400">{summaryText(queue)}</p>}
       {!queue ? <Spinner /> : !total ? <Empty>Nothing downloading right now.</Empty> : (
         <>
           <ul className="space-y-3">{queue.slice(0, PREVIEW).map((q) => <QueueRow key={q.id} q={q} />)}</ul>
@@ -135,7 +149,7 @@ export function DownloadQueue({ queue }: { queue: QueueItem[] | undefined }) {
           </div>
         </>
       )}
-      {open && queue && <QueueDialog queue={queue} onClose={close} />}
+      {open && queue && <QueueDialog queue={queue} source={source} onClose={close} />}
     </section>
   );
 }

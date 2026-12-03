@@ -4,6 +4,7 @@ import { getConfig } from './config';
 import { fetchJson, ServiceError } from './http';
 import type { Settings } from './db';
 import type { CalendarItem, MediaType, QueueItem, RecentItem } from './types';
+import { arrGroupToItem, groupArrRecords, sortQueue, toArrRecord, type ArrRecord } from './queue';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -47,50 +48,18 @@ export async function arrStatus(kind: ArrKind): Promise<{ version: string }> {
 
 /* ---------------- Queue ---------------- */
 
-function formatTimeLeft(t?: string): string | undefined {
-  if (!t) return undefined;
-  // "1.02:03:04" or "02:03:04"
-  const m = t.match(/^(?:(\d+)\.)?(\d+):(\d+):(\d+)/);
-  if (!m) return t;
-  const [, d, h, min] = m;
-  const parts = [];
-  if (d && d !== '0') parts.push(`${d}d`);
-  if (h !== '00') parts.push(`${Number(h)}h`);
-  parts.push(`${Number(min)}m`);
-  return parts.join(' ');
-}
-
-export async function getQueue(kind: ArrKind): Promise<QueueItem[]> {
+/** Raw queue records (one per episode/album for Sonarr/Lidarr). Group them with ./queue. */
+export async function getQueueRecords(kind: ArrKind): Promise<ArrRecord[]> {
   const include =
     kind === 'sonarr' ? 'includeSeries=true&includeEpisode=true' : kind === 'radarr' ? 'includeMovie=true' : 'includeArtist=true&includeAlbum=true';
-  const data = await arr(kind, `/queue?page=1&pageSize=50&${include}`);
+  const data = await arr(kind, `/queue?page=1&pageSize=500&${include}`);
   const records: Any[] = data?.records ?? [];
-  return records.map((r) => {
-    let title = r.title;
-    let subtitle: string | undefined;
-    if (kind === 'sonarr' && r.series) {
-      title = r.series.title;
-      if (r.episode) subtitle = `S${String(r.episode.seasonNumber).padStart(2, '0')}E${String(r.episode.episodeNumber).padStart(2, '0')} · ${r.episode.title}`;
-    } else if (kind === 'radarr' && r.movie) {
-      title = r.movie.title;
-      subtitle = r.movie.year ? String(r.movie.year) : undefined;
-    } else if (kind === 'lidarr' && r.artist) {
-      title = r.artist.artistName;
-      subtitle = r.album?.title;
-    }
-    const size = Number(r.size) || 0;
-    const left = Number(r.sizeleft) || 0;
-    return {
-      id: `${kind}-${r.id}`,
-      service: kind,
-      title,
-      subtitle,
-      progress: size > 0 ? Math.round(((size - left) / size) * 1000) / 10 : 0,
-      status: String(r.trackedDownloadState || r.status || 'queued'),
-      timeLeft: formatTimeLeft(r.timeleft),
-      sizeBytes: size || undefined,
-    };
-  });
+  return records.map((r) => toArrRecord(kind, r));
+}
+
+/** *arr-only queue: one item per download rather than per episode. */
+export function groupedQueue(records: ArrRecord[]): QueueItem[] {
+  return sortQueue([...groupArrRecords(records)].map(([key, g]) => arrGroupToItem(key, g)));
 }
 
 /* ---------------- Recent imports ---------------- */

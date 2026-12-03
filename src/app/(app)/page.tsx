@@ -253,7 +253,7 @@ export default function Dashboard() {
           <div className="min-w-0 space-y-6 xl:order-first">
             {can('cameras') && <CamerasCard />}
             {can('haView') && <HaPanel />}
-            {queue && <DownloadQueue queue={m?.queue} />}
+            {queue && <DownloadQueue queue={m?.queue} source={m?.queueSource} />}
             {tiles && (
               <section className="card p-4">
                 <h2 className="card-title mb-3"><span className="flex items-center gap-2"><Icon name="link" className="h-4 w-4" /> Quick links</span></h2>

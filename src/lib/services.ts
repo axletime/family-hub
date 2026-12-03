@@ -5,6 +5,8 @@ import * as mock from './mock';
 import { plexStatus } from './plex';
 import { callService, climateDetails, getEntities, getState, haStatus, listEntities, toggleEntity, waterDetails, CONTROLLABLE_DOMAINS, HEATING_DOMAINS } from './ha';
 import { ServiceError } from './http';
+import { getTorrents, qbitConfigured } from './qbit';
+import { mergeQbit } from './queue';
 import { getSettings } from './db';
 import type { HaEntity, HeatingAction, MediaOverview, ServiceStatus } from './types';
 
@@ -60,6 +62,7 @@ export async function getMediaOverview(): Promise<MediaOverview> {
   if (demo()) {
     return {
       queue: mock.demoQueue(),
+      queueSource: 'qbittorrent',
       recent: mock.demoRecent(),
       upcomingTv: mock.demoCalendarTv(),
       upcomingMovies: mock.demoCalendarMovies(),
@@ -74,14 +77,26 @@ export async function getMediaOverview(): Promise<MediaOverview> {
       if (!errors.includes(r.error)) errors.push(r.error);
       return [];
     });
-  const [queues, recents, tv, movies] = await Promise.all([
-    Promise.all(kinds.map((k) => settle(arr.getQueue(k)))),
+  const useQbit = qbitConfigured();
+  const [queues, torrents, recents, tv, movies] = await Promise.all([
+    Promise.all(kinds.map((k) => settle(arr.getQueueRecords(k)))),
+    useQbit ? settle(getTorrents()) : Promise.resolve(null),
     Promise.all(kinds.map((k) => settle(arr.getRecent(k, 8)))),
     kinds.includes('sonarr') ? settle(arr.getSonarrCalendar(14)) : Promise.resolve(null),
     kinds.includes('radarr') ? settle(arr.getRadarrCalendar(60)) : Promise.resolve(null),
   ]);
+  const records = collect(queues).flat();
+  let queue = arr.groupedQueue(records);
+  let queueSource: MediaOverview['queueSource'] = 'arr';
+  if (torrents) {
+    if (torrents.ok) {
+      queue = mergeQbit(torrents.value, records);
+      queueSource = 'qbittorrent';
+    } else if (!errors.includes(torrents.error)) errors.push(`${torrents.error} — showing the Sonarr/Radarr/Lidarr queue instead.`);
+  }
   return {
-    queue: collect(queues).flat(),
+    queue,
+    queueSource,
     recent: collect(recents)
       .flat()
       .sort((a, b) => b.date.localeCompare(a.date))

@@ -135,6 +135,7 @@ export function getConfig() {
       pollMinutes: int('NOTIFY_POLL_MINUTES') ?? 5,
     },
     go2rtc: { url: stripSlash(str('GO2RTC_URL', 'http://192.168.1.201:1984')) },
+    qbit: { url: stripSlash(str('QBIT_URL')), login: str('QBIT_LOGIN') },
     webhookSecret: str('WEBHOOK_SECRET'),
     recCacheHours: int('REC_CACHE_HOURS') ?? 6,
     requestTimeoutMs: int('SERVICE_TIMEOUT_MS') ?? 8000,
