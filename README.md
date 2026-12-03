@@ -21,12 +21,11 @@ The plan is to run Family Hub on the **currently unused Unraid server at `192.16
 - **Profiles and PINs.** Everyone picks their name and types a personal 4–8 digit PIN. PINs are stored as salted scrypt hashes. Five wrong PINs lock that profile for 15 minutes.
 - **Admin role.** The first account (Andrew) is created from environment variables. Admins can add, edit and remove family members, reset PINs, approve or decline requests and change settings.
 - **Dashboard:**
-  - Status tiles (online/offline and version) for Sonarr, Radarr, Lidarr, Plex and Home Assistant
   - Downloads in progress, with a progress bar and time left
   - Recently added items, taken from the import history of each *arr app
   - Upcoming TV episodes (next 14 days, from Sonarr) and film releases (next 60 days, from Radarr)
   - A Home Assistant panel. Lights, switches, fans and input booleans get toggles. Other entities show as readings.
-  - Quick links to every service
+  - Quick links to Sonarr, Radarr, Lidarr, Plex and Home Assistant, each showing Online/Offline (hover for the version)
 - **Requests.** Search films (Radarr), TV (Sonarr) and music artists (Lidarr), with artwork, year and overview. Results already in the library show **"Already in library"**. Results someone has already asked for show **"Already requested by …"**.
 - **Approval mode** (a toggle under Admin › Settings):
   - **Off:** requests go straight to the right *arr app, using the default root folder and quality profile.
@@ -100,7 +99,7 @@ Requests from recommendations go through Sonarr/Radarr lookups (TVDB ID for Sona
 - **Keys stay hidden.** Saved keys and tokens are never sent back to the browser. You only see the last four characters, e.g. `••••••••abcd`. Leave a key field blank when saving to keep the current one.
 - **Clear.** Removes the value saved in the hub so the `.env` value (or the default) applies again.
 - **Test connection.** Runs on the server, using what you have typed even if it isn't saved yet. A blank key field uses the current key. You get the version on success, or a readable error such as `unreachable (ECONNREFUSED)` or `HTTP 401 — the key or token was rejected`. The ntfy test publishes to a throwaway topic. In demo mode, nothing is contacted.
-- **Applies straight away.** Status tiles, library lookups, recommendations and the download checker pick up the change without a restart.
+- **Applies straight away.** Service status, library lookups, recommendations and the download checker pick up the change without a restart.
 - **Encryption.** Keys are stored in the SQLite database encrypted with AES-256-GCM. The encryption key is taken from `APP_SECRET`, if set. Otherwise it is generated on first use and kept in `/data/.secret-key` (readable only by the container user). **Back up that file along with the rest of the data folder.** If the key file is lost or `APP_SECRET` changes, saved keys can't be read. The page then falls back to `.env` and marks those fields so you can re-enter them.
 
 ---
@@ -410,7 +409,7 @@ To make the queue match qBittorrent exactly, including stalled torrents and spee
 1. In qBittorrent, open **Tools › Options › Web UI** and make sure the Web UI is on. Note its port (often `8080`).
 2. In Family Hub, go to **Admin › Settings › Connections › qBittorrent**:
    - **WebUI address:** for example `http://192.168.1.200:8080`, using the server and port qBittorrent runs on.
-   - **Login:** `username:password`. Leave it blank if you ticked "Bypass authentication for clients in whitelisted IP subnets" for your LAN.
+   - **Login:** either an **API key** or `username:password`. On qBittorrent 5.2 or later, generate a key under **Tools › Options › Web UI › API Key** (it starts `qbt_`) and paste it here. Family Hub then sends it as a Bearer token, with no login session. Older versions need `username:password`. Leave it blank if you ticked "Bypass authentication for clients in whitelisted IP subnets" for your LAN.
 3. Press **Test**, then **Save**.
 
 Torrents that have finished and are only seeding are left out. Names come from Sonarr/Radarr/Lidarr when the torrent matches one of their downloads. Items they can't import ("Import problem") still show, so nothing is hidden. If qBittorrent can't be reached, the dashboard falls back to the *arr queues and shows a note.
@@ -440,7 +439,7 @@ DEMO_MODE=true DATA_DIR=./data ADMIN_PIN=1234 npm run dev
 ## Configuration reference
 
 New: `GO2RTC_URL` (go2rtc address, also settable in Connections) and `TRUST_PROXY` (comma-separated IPs of a reverse proxy whose forwarded headers to trust).
-Also: `QBIT_URL` and `QBIT_LOGIN` (`username:password`) for the qBittorrent queue, also settable in Connections.
+Also: `QBIT_URL` and `QBIT_LOGIN` (`username:password` or a `qbt_` API key) for the qBittorrent queue, also settable in Connections.
 
 All settings can be environment variables; see `.env.example` for the full annotated list. **The minimum `.env` is just `ADMIN_PIN`** (plus `TZ`, and optionally `APP_SECRET`). The addresses, keys and tokens marked ★ can be set in **Admin › Settings › Connections** instead. Other options marked ☆ are in **Admin › Settings**. Values saved there are stored in the database and take priority over the environment, which remains the fallback.
 
@@ -485,7 +484,7 @@ All settings can be environment variables; see `.env.example` for the full annot
 
 ## Troubleshooting
 
-- **A tile says Offline.** Hover over it to see the error, e.g. `unreachable (ECONNREFUSED)` or `HTTP 401`. A 401 means the API key is wrong. Use **Test connection** on Admin › Settings › Connections, or check that the URL works from the Family Hub server: `curl http://192.168.1.200:8989/ping`.
+- **A quick link says Offline.** On a computer, hover over it to see the error, e.g. `unreachable (ECONNREFUSED)` or `HTTP 401`. A 401 means the API key is wrong. Use **Test connection** on Admin › Settings › Connections, or check that the URL works from the Family Hub server: `curl http://192.168.1.200:8989/ping`.
 - **A request shows "Failed".** The error is shown on the request, e.g. no root folder or a profile problem. Fix it in Admin › Settings, then press **Retry** on the All requests page.
 - **Forgotten admin PIN.** If another admin exists, they can reset it. Otherwise stop the container, delete `/mnt/user/appdata/family-hub/family-hub.db*`, set `ADMIN_PIN` and start again. This removes all profiles and requests.
 - **No recommendations, or only TV ones.** Check Admin › Settings › Connections › TMDB and press **Test connection**. Without a key, films need Radarr to be connected. A wrong key shows as a hint on the Discover page (for admins), and TV falls back to TVmaze.
